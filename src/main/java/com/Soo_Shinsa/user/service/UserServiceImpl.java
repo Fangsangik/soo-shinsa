@@ -45,6 +45,9 @@ public class UserServiceImpl implements UserService {
     private final JwtAccessTokenService jwtAccessTokenService;
     @org.springframework.beans.factory.annotation.Value("${jwt.idle-millis:1800000}")
     private long idleMillis;
+    /** 관리자 셀프 가입 허용 여부. 로컬 시드(seed-local.py)용으로만 켠다. 기본은 거절 */
+    @org.springframework.beans.factory.annotation.Value("${app.signup.allow-admin:false}")
+    private boolean allowAdminSignup;
     private final JwtRefreshTokenService jwtRefreshTokenService;
     private final UserDetailsServiceImp userDetailsService;
     private final JwtBlackListService jwtBlackListService;
@@ -57,6 +60,10 @@ public class UserServiceImpl implements UserService {
         userRepository.findByEmail(dto.getEmail()).ifPresent(existing -> {
             throw new DuplicatedException(existing.getStatus() == UserStatus.DELETED ? EMAIL_DELETED : EMAIL_EXIST);
         });
+
+        if (dto.getRole() == Role.ADMIN && !allowAdminSignup) {
+            throw new NoAuthorizedException(ADMIN_SIGNUP_FORBIDDEN);
+        }
 
         //user 생성
         User user = dto.toEntity(passwordEncoder.encode(dto.getPassword()));
@@ -157,7 +164,6 @@ public class UserServiceImpl implements UserService {
         }
 
         token = token.substring(7).trim(); // "Bearer " 제거
-        log.info("로그아웃 요청 처리 중: 토큰 = {}", token);
 
         // 블랙리스트 추가 및 토큰 삭제
         jwtBlackListService.addBlackList(token, jwtProvider.getExpiryMillis());
@@ -171,7 +177,12 @@ public class UserServiceImpl implements UserService {
     @Override
     public JwtAuthResponseDto refreshAccessToken(RefreshTokenRequestDto requestDto) {
         String refreshToken = requestDto.getRefreshToken();
-        String email = jwtProvider.getUsername(refreshToken);  // username 대신 email 사용
+        String email;
+        try {
+            email = jwtProvider.getUsername(refreshToken);  // username 대신 email 사용
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException e) { // 만료·위조·빈 토큰 → 500 대신 400
+            throw new InvalidInputException(ErrorCode.INVALID_REFRESH_TOKEN);
+        }
         String storedRefreshToken = jwtRefreshTokenService.getRefreshToken(email);
 
         if (!refreshToken.equals(storedRefreshToken)) {
@@ -204,16 +215,23 @@ public class UserServiceImpl implements UserService {
 
     @Transactional
     @Override
-    public void leave(String password, User principal) {
+    public void leave(String password, User principal, String accessToken) {
         User user = userRepository.findByIdOrElseThrow(principal.getUserId());
         //비밀번호 확인
         if (!passwordEncoder.matches(password, user.getPassword())) {
-            throw new DuplicatedException(DELETED_USER);
+            throw new NoAuthorizedException(WRONG_PASSWORD);
         }
 
         //탈퇴
         user.delete();
         userRepository.save(user);
+
+        // 필터는 DB 를 보지 않으므로(클레임만으로 주체 생성) 탈퇴 후에도 토큰이 살아 있다 → 로그아웃과 같은 방식으로 폐기
+        if (accessToken != null) {
+            jwtBlackListService.addBlackList(accessToken, jwtProvider.remainingMillis(accessToken));
+            jwtAccessTokenService.deleteAccessToken(accessToken);
+        }
+        jwtRefreshTokenService.deleteRefreshToken(user.getEmail());
     }
 
     private UserGrade createNewUserGrade() {

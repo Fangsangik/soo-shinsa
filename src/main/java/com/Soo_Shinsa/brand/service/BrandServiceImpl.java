@@ -50,9 +50,10 @@ public class BrandServiceImpl implements BrandService {
     @Override
     public BrandUpdateResponseDto update(User user, BrandUpdateRequestDto dto, Long brandId) {
 
-        EntityValidator.validateAdminOrVendorAccess(user);
         Brand findBrand = brandRepository.findByIdOrElseThrow(brandId);
-        findBrand.update(dto.getRegistrationNum(), dto.getName(), dto.getContext(), dto.getStatus());
+        EntityValidator.validateBrandOwner(user, findBrand); // VENDOR 는 자기 브랜드만
+        BrandStatus status = user.isAdmin() ? dto.getStatus() : null; // 입점 승인/거절은 관리자만
+        findBrand.update(dto.getRegistrationNum(), dto.getName(), dto.getContext(), status);
 
         return BrandUpdateResponseDto.toDto(findBrand);
     }

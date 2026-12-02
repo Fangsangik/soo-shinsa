@@ -36,14 +36,13 @@ public class CartItemCustomRepositoryImpl implements CartItemCustomRepository {
         }
 
         if (requestDto.getEndDate() != null) {
-            builder.and(cartItem.createdAt.loe(Timestamp.valueOf(requestDto.getEndDate().atStartOfDay())));
+            builder.and(cartItem.createdAt.lt(Timestamp.valueOf(requestDto.getEndDate().plusDays(1).atStartOfDay()))); // 종료일 당일 포함
         }
 
         // 페이징된 데이터 가져오기
         List<CartItemResponseDto> content = queryFactory
                 .select(cartItem)
                 .from(cartItem)
-                .leftJoin(productOption).on(cartItem.product.id.eq(productOption.product.id))
                 .where(builder)
                 .orderBy(cartItem.createdAt.desc())
                 .offset(pageable.getOffset())

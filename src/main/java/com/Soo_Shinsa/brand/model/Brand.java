@@ -59,10 +59,11 @@ public class Brand extends BaseTimeEntity {
     }
 
     public void update(String registrationNum, String name, String context, BrandStatus status) {
-        this.registrationNum = registrationNum;
-        this.name = name;
-        this.context = context;
-        this.status = status;
+        // PATCH: 보내지 않은 필드는 유지
+        if (registrationNum != null) this.registrationNum = registrationNum;
+        if (name != null) this.name = name;
+        if (context != null) this.context = context;
+        if (status != null) this.status = status;
     }
 
     // Brand.java

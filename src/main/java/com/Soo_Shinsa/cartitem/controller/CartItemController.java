@@ -78,7 +78,7 @@ public class CartItemController {
     @PostMapping("{cartId}/apply-coupon")
     public ResponseEntity<CommonResponse<ApplyCouponCartResponseDto>> applyCoupon(@AuthenticationPrincipal UserDetails userDetails,
                                                                                   @PathVariable Long cartId,
-                                                                                  @RequestBody ApplyCouponCartRequestDto requestDto) {
+                                                                                  @Valid @RequestBody ApplyCouponCartRequestDto requestDto) {
         User user = UserUtils.getUser(userDetails);
         ApplyCouponCartResponseDto saved = cartItemService.applyCoupon(cartId, requestDto, user);
         CommonResponse<ApplyCouponCartResponseDto> response = new CommonResponse<>(ResponseMessage.COUPON_APPLIED, saved);

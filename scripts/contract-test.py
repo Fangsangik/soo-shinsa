@@ -457,20 +457,25 @@ def ws_recv_all(sk, buf, timeout=3):
 login("CUSTOMER"); cust_tok = TOK
 s, j = call("GET", "/chat/rooms")
 expect(s == 200 and isinstance(j["data"], list) and j["data"], "customer GET /chat/rooms lists brands", j)
-fields(j["data"][0], {"brandId": int, "brandName": str}, "chat/rooms[]")
-room = brand["id"]
+fields(j["data"][0], {"room": str, "brandId": int, "brandName": str, "customerId": int}, "chat/rooms[]")
+room = next(r["room"] for r in j["data"] if r["brandId"] == brand["id"])   # 방 = "{brandId}:{customerId}"
+cust_id = int(room.split(":")[1])
+expect(all(r["customerId"] == cust_id for r in j["data"]), "customer sees only own rooms")
 login("VENDOR"); vend_tok = TOK
 s, j = call("GET", "/chat/rooms")
-expect(s == 200 and all(r["brandId"] in [b["id"] for b in call("GET", "/brands/owners")[1]["data"]] for r in j["data"]), "vendor GET /chat/rooms = own brands only")
+own_brands = [b["id"] for b in call("GET", "/brands/owners")[1]["data"]]
+expect(s == 200 and all(r["brandId"] in own_brands for r in j["data"]), "vendor GET /chat/rooms = own brands only")
 sk_c, st_c, buf_c = ws_connect(cust_tok, room)
 expect(st_c == 101, "customer websocket handshake 101", st_c)
 sk_v, st_v, buf_v = ws_connect(vend_tok, room)
 expect(st_v == 101, "vendor websocket handshake (own brand) 101", st_v)
 _, st_bad, _ = ws_connect("bad.token.x", room)
 expect(st_bad in (401, 403), "bad token handshake rejected", st_bad)
-other_brand = next((b["id"] for b in bj["data"]["content"] if b["id"] not in [x["brandId"] for x in j["data"]]), None)
+_, st_shared, _ = ws_connect(vend_tok, brand["id"])
+expect(st_shared in (401, 403), "no brand-wide shared room (vendor must pick a customer room)", st_shared)
+other_brand = next((b["id"] for b in bj["data"]["content"] if b["id"] not in own_brands), None)
 if other_brand:
-    _, st_f, _ = ws_connect(vend_tok, other_brand)
+    _, st_f, _ = ws_connect(vend_tok, f"{other_brand}:{cust_id}")
     expect(st_f in (401, 403), "vendor cannot enter another brand's room", st_f)
 msg = f"계약테스트 메시지 {int(time.time())}"
 ws_send(sk_c, msg)
@@ -481,14 +486,14 @@ expect(any(msg in m for m in got_c), "sender also receives the broadcast (echo)"
 if got_v:
     m = json.loads([m for m in got_v if msg in m][0])
     fields(m, {"room": str, "senderId": int, "sender": str, "role": str, "text": str, "at": int}, "chat message")
-    expect(m["role"] == "CUSTOMER" and m["room"] == str(room), "message carries sender role and room")
+    expect(m["role"] == "CUSTOMER" and m["room"] == room, "message carries sender role and room")
 sk_c.close(); sk_v.close()
 sk_c2, st2, buf2 = ws_connect(cust_tok, room)
 hist, _ = ws_recv_all(sk_c2, buf2, 2)
 expect(any(msg in m for m in hist), "rejoining the room replays recent history")
 sk_c2.close()
 s, j = call("GET", "/chat/rooms")
-expect(any(r["brandId"] == room and r.get("last") and msg in r["last"]["text"] for r in call("GET", "/chat/rooms")[1]["data"]), "rooms list shows last message")
+expect(any(r["room"] == room and r.get("last") and msg in r["last"]["text"] for r in j["data"]), "vendor rooms list shows the customer's room with last message")
 
 print("== 에러 응답 형태  (api(): json.message 를 토스트로 표시)")
 TOK = None

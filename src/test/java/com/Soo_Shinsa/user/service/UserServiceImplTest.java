@@ -86,11 +86,47 @@ class UserServiceImplTest {
         when(passwordEncoder.matches("wrong", "pw")).thenReturn(false);
         when(passwordEncoder.matches("pw", "pw")).thenReturn(true);
 
-        assertThatThrownBy(() -> service.leave("wrong", principal)).isInstanceOf(DuplicatedException.class);
+        assertThatThrownBy(() -> service.leave("wrong", principal, "tok")).isInstanceOf(NoAuthorizedException.class).extracting("errorCode").isEqualTo(ErrorCode.WRONG_PASSWORD);
         assertThat(me.getStatus()).isEqualTo(UserStatus.ACTIVE);
 
-        service.leave("pw", principal);
+        service.leave("pw", principal, "tok");
         assertThat(me.getStatus()).isEqualTo(UserStatus.DELETED);
+    }
+
+    @Test
+    void 탈퇴하면_현재_액세스_토큰은_블랙리스트로_refresh_token_은_삭제된다() {
+        User principal = User.principal(1L, me.getEmail(), me.getName(), Role.CUSTOMER);
+        when(userRepository.findByIdOrElseThrow(1L)).thenReturn(me);
+        when(passwordEncoder.matches("wrong", "pw")).thenReturn(false);
+        when(passwordEncoder.matches("pw", "pw")).thenReturn(true);
+        when(jwtProvider.remainingMillis("tok")).thenReturn(5_000L);
+
+        assertThatThrownBy(() -> service.leave("wrong", principal, "tok")).isInstanceOf(NoAuthorizedException.class);
+        verifyNoInteractions(jwtBlackListService, jwtAccessTokenService, jwtRefreshTokenService); // 비밀번호가 틀리면 토큰은 그대로
+
+        service.leave("pw", principal, "tok");
+        verify(jwtBlackListService).addBlackList("tok", 5_000L);
+        verify(jwtAccessTokenService).deleteAccessToken("tok");
+        verify(jwtRefreshTokenService).deleteRefreshToken(me.getEmail());
+    }
+
+    @Test
+    void 관리자_셀프_가입은_설정으로_허용한_경우에만_된다() {
+        SignInRequestDto admin = new SignInRequestDto("boss@test.com", "010-0000-0000", "Passw0rd!", "관리자", Role.ADMIN, null);
+        when(userRepository.findByEmail("boss@test.com")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> service.create(admin)).isInstanceOf(NoAuthorizedException.class).extracting("errorCode").isEqualTo(ErrorCode.ADMIN_SIGNUP_FORBIDDEN);
+        verify(userRepository, never()).save(any());
+
+        ReflectionTestUtils.setField(service, "allowAdminSignup", true); // 로컬 시드용 app.signup.allow-admin=true
+        when(passwordEncoder.encode("Passw0rd!")).thenReturn("$2a$hash");
+        assertThat(service.create(admin).getRole()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void 만료되거나_위조된_refresh_token_은_500이_아니라_INVALID_REFRESH_TOKEN() {
+        when(jwtProvider.getUsername("broken")).thenThrow(new io.jsonwebtoken.MalformedJwtException("bad"));
+        assertThatThrownBy(() -> service.refreshAccessToken(new RefreshTokenRequestDto("broken", "old")))
+                .isInstanceOf(InvalidInputException.class).extracting("errorCode").isEqualTo(ErrorCode.INVALID_REFRESH_TOKEN);
     }
 
     @Test

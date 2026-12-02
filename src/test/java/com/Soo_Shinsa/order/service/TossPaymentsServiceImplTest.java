@@ -4,6 +4,7 @@ import com.Soo_Shinsa.constant.OrdersStatus;
 import com.Soo_Shinsa.constant.Role;
 import com.Soo_Shinsa.constant.TossPayMethod;
 import com.Soo_Shinsa.constant.TossPayStatus;
+import com.Soo_Shinsa.exception.InvalidInputException;
 import com.Soo_Shinsa.exception.NoAuthorizedException;
 import com.Soo_Shinsa.exception.NotFoundException;
 import com.Soo_Shinsa.order.dto.PaymentRequestDto;
@@ -89,5 +90,42 @@ class TossPaymentsServiceImplTest {
         when(paymentRepository.findByOrderId("ORD-x")).thenReturn(null);
         assertThatThrownBy(() -> service.approvePayment("pk", "ORD-x", 29000L, null)).isInstanceOf(NotFoundException.class);
         verifyNoInteractions(ordersRepository);
+    }
+
+    @Test
+    void 승인_콜백_금액이_주문_금액과_다르면_Toss_호출_전에_거절한다() {
+        Payment ready = new Payment(order.getOrderId(), new BigDecimal("29000"), TossPayStatus.READY, TossPayMethod.CARD, order, me);
+        when(paymentRepository.findByOrderId(order.getOrderId())).thenReturn(ready);
+
+        assertThatThrownBy(() -> service.approvePayment("pk", order.getOrderId(), 100L, null)).isInstanceOf(InvalidInputException.class);
+        assertThat(ready.getStatus()).isEqualTo(TossPayStatus.READY);
+        verifyNoInteractions(ordersRepository);
+    }
+
+    @Test
+    void 이미_승인된_결제의_승인_콜백_재전송은_아무것도_바꾸지_않는다() {
+        Payment done = new Payment("pk", order.getOrderId(), new BigDecimal("29000"), TossPayStatus.DONE, TossPayMethod.CARD, order, me);
+        when(paymentRepository.findByOrderId(order.getOrderId())).thenReturn(done);
+
+        assertThatCode(() -> service.approvePayment("pk", order.getOrderId(), 29000L, null)).doesNotThrowAnyException();
+        verify(paymentRepository, never()).save(any());
+        verifyNoInteractions(ordersRepository, pointService);
+    }
+
+    @Test
+    void 남의_결제는_취소할_수_없다() {
+        Payment done = new Payment("pk", order.getOrderId(), new BigDecimal("29000"), TossPayStatus.DONE, TossPayMethod.CARD, order, me);
+        when(paymentRepository.findByPaymentKey("pk")).thenReturn(done);
+        when(ordersRepository.findByOrderId(order.getOrderId())).thenReturn(order);
+
+        assertThatThrownBy(() -> service.cancelPayment("pk", "변심", other)).isInstanceOf(NoAuthorizedException.class);
+        assertThat(order.getStatus()).isEqualTo(OrdersStatus.BEFOREPAYMENT);
+        verify(paymentRepository, never()).save(any());
+    }
+
+    @Test
+    void 없는_결제키로_취소하면_NotFound() {
+        when(paymentRepository.findByPaymentKey("nope")).thenReturn(null);
+        assertThatThrownBy(() -> service.cancelPayment("nope", "변심", me)).isInstanceOf(NotFoundException.class);
     }
 }

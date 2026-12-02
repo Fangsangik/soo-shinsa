@@ -4,6 +4,7 @@ import com.Soo_Shinsa.cartitem.model.CartItem;
 import com.Soo_Shinsa.cartitem.repository.CartItemRepository;
 import com.Soo_Shinsa.constant.OrdersStatus;
 import com.Soo_Shinsa.constant.ProductStatus;
+import com.Soo_Shinsa.constant.TossPayStatus;
 import com.Soo_Shinsa.exception.ErrorCode;
 import com.Soo_Shinsa.exception.InternalServerException;
 import com.Soo_Shinsa.exception.NotFoundException;
@@ -11,7 +12,9 @@ import com.Soo_Shinsa.order.dto.OrderDateRequestDto;
 import com.Soo_Shinsa.order.dto.OrdersResponseDto;
 import com.Soo_Shinsa.order.model.OrderItem;
 import com.Soo_Shinsa.order.model.Orders;
+import com.Soo_Shinsa.order.model.Payment;
 import com.Soo_Shinsa.order.repository.OrdersRepository;
+import com.Soo_Shinsa.order.repository.PaymentRepository;
 import com.Soo_Shinsa.product.model.Product;
 import com.Soo_Shinsa.product.repository.ProductRepository;
 import com.Soo_Shinsa.user.model.User;
@@ -37,6 +40,8 @@ public class OrdersServiceImpl implements OrdersService {
     private final CartItemRepository cartItemRepository;
     private final UserRepository userRepository;
     private final com.Soo_Shinsa.user.service.PointService pointService;
+    private final PaymentRepository paymentRepository;
+    private final TossPaymentsService tossPaymentsService;
 
 
     @Transactional(readOnly = true) // 주문/장바구니 ↔ 상품 lazy 로딩을 서비스 안에서 끝내기 위한 최소 범위 (OSIV off)
@@ -203,6 +208,9 @@ public class OrdersServiceImpl implements OrdersService {
 
         User findUser = userRepository.findByIdOrElseThrow(user.getUserId());
         Orders findOrder = ordersRepository.findByIdOrElseThrow(orderId);
+        // Toss 로 실제 결제된(DONE) 주문을 취소 상태로 바꾸면 환불도 일어나야 한다
+        Payment payment = status == OrdersStatus.CANCEL || status == OrdersStatus.RETURN ? paymentRepository.findByOrderId(findOrder.getOrderId()) : null;
+        boolean tossPaid = payment != null && payment.getStatus() == TossPayStatus.DONE;
 
         if (findUser.isAdmin()) {
             // 관리자: 제한 없음
@@ -215,11 +223,29 @@ public class OrdersServiceImpl implements OrdersService {
             if (!isCustomerTransitionAllowed(findOrder.getStatus(), status)) {
                 throw new com.Soo_Shinsa.exception.InvalidInputException(ErrorCode.INVALID_ORDER_STATUS);
             }
+            if (tossPaid) {
+                // 결제 완료 주문 취소 = 기존 결제 취소 흐름(Toss 환불 → RETURN '취소 완료' + 포인트 되돌리기)을 같은 트랜잭션에서 실행.
+                // Toss 호출이 실패하면 예외로 주문·포인트 변경도 함께 롤백된다.
+                cancelWithRefund(payment, findUser);
+                return OrdersResponseDto.toDto(findOrder);
+            }
+        }
+        if (tossPaid) {
+            // 관리자/입점사에게는 Toss 환불 경로가 없으므로(결제 취소는 주문자 본인만) 상태만 바꿔 돈이 남는 일을 막는다
+            throw new com.Soo_Shinsa.exception.InvalidInputException(ErrorCode.PAID_ORDER_REFUND_REQUIRED);
         }
         findOrder.updateStatus(status);
         pointService.onStatusChanged(findOrder, status); // 결제 완료 → 적립, 취소/반품 → 되돌리기
         Orders savedOrder = ordersRepository.save(findOrder);
         return OrdersResponseDto.toDto(savedOrder);
+    }
+
+    private void cancelWithRefund(Payment payment, User user) {
+        try {
+            tossPaymentsService.cancelPayment(payment.getPaymentKey(), "고객 주문 취소", user);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new InternalServerException(ErrorCode.PAYMENT_CANCEL_FAILED);
+        }
     }
 
     @Transactional(readOnly = true) // 주문/장바구니 ↔ 상품 lazy 로딩을 서비스 안에서 끝내기 위한 최소 범위 (OSIV off)

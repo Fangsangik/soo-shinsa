@@ -54,9 +54,10 @@ public class CategoryServiceImpl implements CategoryService {
         return categoryRepository.findAllCategories(pageable);
     }
 
+    @Transactional // 없으면 OSIV off 상태에서 변경이 저장되지 않는다
     @Override
     public CategoryResponseDto update(User user, CategoryUpdateRequestDto dto, Long categoryId) {
-
+        EntityValidator.validateAdminAccess(user);
         Category findCategory = categoryRepository.findByIdOrElseThrow(categoryId);
         findCategory.update(dto.getName());
         return CategoryResponseDto.toDto(findCategory);

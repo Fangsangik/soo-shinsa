@@ -356,7 +356,7 @@
     const STATUS_KO = { BEFOREPAYMENT: '결제 전', PAYMENTCOMPLETED: '결제 완료', ONDELIVERY: '배송 중', DELIVERYCOMPLETED: '배송 완료', ORDERCOMPLETED: '주문 완료', CANCEL: '취소 신청', RETURN: '취소 완료', REQUESTFORRETURN: '반품 신청', RETURNCOMPLETED: '반품 완료', CANCELRETURN: '반품 취소', APPLYFOREXCHANGE: '교환 신청', COMPLETEDEXCHANGE: '교환 완료', EXCHANGECANCELLATION: '교환 취소' };
 
     // 고객이 현재 상태에서 누를 수 있는 전이 (백엔드 isCustomerTransitionAllowed 와 동일 규칙)
-    const ORDER_ACTIONS = { BEFOREPAYMENT: [['CANCEL', '주문 취소']], PAYMENTCOMPLETED: [['CANCEL', '취소 신청']],
+    const ORDER_ACTIONS = { BEFOREPAYMENT: [['CANCEL', '주문 취소']], PAYMENTCOMPLETED: [['CANCEL', '결제 취소(환불)']],
         DELIVERYCOMPLETED: [['REQUESTFORRETURN', '반품 신청'], ['APPLYFOREXCHANGE', '교환 신청']], ORDERCOMPLETED: [['REQUESTFORRETURN', '반품 신청'], ['APPLYFOREXCHANGE', '교환 신청']],
         REQUESTFORRETURN: [['CANCELRETURN', '반품 취소']], APPLYFOREXCHANGE: [['EXCHANGECANCELLATION', '교환 취소']] };
 
@@ -454,16 +454,18 @@
         await load();
     };
 
-    /* ---------- 상담 채팅 (WebSocket /ws/chat?token&room=brandId, 서버가 Redis pub/sub 으로 전달) ---------- */
+    /* ---------- 상담 채팅 (WebSocket /ws/chat?token&room={brandId}:{customerId}, 서버가 Redis pub/sub 으로 전달) ---------- */
+    // 방은 (브랜드, 고객) 한 쌍. 고객은 브랜드별 자기 방만, 입점사·관리자는 고객별 방 목록에서 고른다.
     const chat = { ws: null, room: null, name: '' };
     const chatUI = () => $('#chat-panel');
+    const roomLabel = r => state.user?.role === 'CUSTOMER' ? r.brandName : `${r.brandName} · ${r.customerName}`;
     const openChat = async (brandId, brandName) => {
         chatUI().hidden = false;
-        if (brandId) { chat.room = brandId; chat.name = brandName; }
+        if (brandId && state.user?.role === 'CUSTOMER') { chat.room = `${brandId}:${state.user.userId}`; chat.name = brandName; }
         const rooms = (await api('GET', '/chat/rooms')).data;
-        if (!chat.room && rooms.length) { chat.room = rooms[0].brandId; chat.name = rooms[0].brandName; }
-        $('#chat-room').innerHTML = rooms.map(r => `<option value="${r.brandId}" ${r.brandId === chat.room ? 'selected' : ''}>${esc(r.brandName)}${r.last ? ` · ${esc(r.last.text.slice(0, 14))}` : ''}</option>`).join('') || '<option value="">상담 가능한 브랜드가 없습니다</option>';
-        $('#chat-room').onchange = e => { const o = e.target.selectedOptions[0]; chat.room = +o.value; chat.name = o.textContent.split(' · ')[0]; connectChat(); };
+        if (!chat.room && rooms.length) { chat.room = rooms[0].room; chat.name = roomLabel(rooms[0]); }
+        $('#chat-room').innerHTML = rooms.map(r => `<option value="${esc(r.room)}" ${r.room === chat.room ? 'selected' : ''}>${esc(roomLabel(r))}${r.last ? ` · ${esc(r.last.text.slice(0, 14))}` : ''}</option>`).join('') || '<option value="">상담 중인 방이 없습니다</option>';
+        $('#chat-room').onchange = e => { const r = rooms.find(x => x.room === e.target.value); if (!r) return; chat.room = r.room; chat.name = roomLabel(r); connectChat(); };
         if (chat.room) connectChat();
     };
     const chatLine = (m, sys) => {
@@ -622,7 +624,7 @@
         panel.append(formCard('쿠폰 발급', `<label>쿠폰명<input name="couponName" required></label><label>할인율 (%, 예: 10)<input name="discountRate" type="number" step="1" min="1" max="100" required></label>
             <label>종류<select name="couponType"><option value="UNIVERSAL">전체 적용</option><option value="SPECIFIC_BRAND">특정 브랜드</option><option value="SPECIFIC_PRODUCT">특정 상품</option></select></label>
             <label>브랜드 ID (특정 브랜드일 때)<input name="brandId" type="number"></label><label>상품 ID (특정 상품일 때)<input name="productId" type="number"></label>
-            <label>최대 발급 수 (비우면 무제한)<input name="maxCount" type="number" min="1"></label>`,
+            <label>최대 발급 수<input name="maxCount" type="number" min="1" required></label>`,
             d => api('POST', '/coupons', { couponName: d.couponName, discountRate: +d.discountRate, couponType: d.couponType, isLimited: !!d.maxCount, maxCount: d.maxCount ? +d.maxCount : null,
                 productId: d.productId ? +d.productId : null, brands: d.brandId ? [{ brandId: +d.brandId }] : [] })));
     };

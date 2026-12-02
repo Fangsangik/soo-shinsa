@@ -47,6 +47,8 @@ class OrdersServiceImplTest {
     @Mock CartItemRepository cartItemRepository;
     @Mock UserRepository userRepository;
     @Mock com.Soo_Shinsa.user.service.PointService pointService;
+    @Mock com.Soo_Shinsa.order.repository.PaymentRepository paymentRepository;
+    @Mock TossPaymentsService tossPaymentsService;
     @InjectMocks OrdersServiceImpl service;
 
     User customer, otherCustomer, vendor, admin;
@@ -93,6 +95,33 @@ class OrdersServiceImplTest {
             Orders order = order(1L, customer, BEFOREPAYMENT);
             when(ordersRepository.findByIdOrElseThrow(1L)).thenReturn(order);
             assertThatThrownBy(() -> service.updateOrder(customer, 1L, PAYMENTCOMPLETED)).isInstanceOf(InvalidInputException.class);
+        }
+
+        @Test
+        void Toss_결제_완료_주문의_고객_취소는_결제_취소_흐름으로_환불된다() throws Exception {
+            Orders order = order(1L, customer, PAYMENTCOMPLETED);
+            when(ordersRepository.findByIdOrElseThrow(1L)).thenReturn(order);
+            when(paymentRepository.findByOrderId(order.getOrderId())).thenReturn(new com.Soo_Shinsa.order.model.Payment("pk_1", order.getOrderId(),
+                    BigDecimal.TEN, com.Soo_Shinsa.constant.TossPayStatus.DONE, com.Soo_Shinsa.constant.TossPayMethod.CARD, order, customer));
+
+            service.updateOrder(customer, 1L, CANCEL);
+
+            verify(tossPaymentsService).cancelPayment(eq("pk_1"), any(), eq(customer)); // Toss 환불 + RETURN + 포인트 되돌리기는 그쪽이 담당
+            verify(pointService, never()).onStatusChanged(any(), any());               // 여기서 CANCEL 로 덮어쓰거나 두 번 되돌리지 않는다
+            assertThat(order.getStatus()).isEqualTo(PAYMENTCOMPLETED);                 // (목이라 상태 변경 없음 = updateOrder 가 직접 바꾸지 않았다)
+        }
+
+        @Test
+        void 관리자도_Toss_결제_완료_주문을_환불_없이_취소할_수_없다() {
+            Orders order = order(1L, customer, PAYMENTCOMPLETED);
+            when(ordersRepository.findByIdOrElseThrow(1L)).thenReturn(order);
+            when(paymentRepository.findByOrderId(order.getOrderId())).thenReturn(new com.Soo_Shinsa.order.model.Payment("pk_1", order.getOrderId(),
+                    BigDecimal.TEN, com.Soo_Shinsa.constant.TossPayStatus.DONE, com.Soo_Shinsa.constant.TossPayMethod.CARD, order, customer));
+
+            assertThatThrownBy(() -> service.updateOrder(admin, 1L, RETURN)).isInstanceOf(InvalidInputException.class)
+                    .extracting("errorCode").isEqualTo(com.Soo_Shinsa.exception.ErrorCode.PAID_ORDER_REFUND_REQUIRED);
+            assertThat(order.getStatus()).isEqualTo(PAYMENTCOMPLETED);
+            verifyNoInteractions(tossPaymentsService, pointService);
         }
 
         @Test

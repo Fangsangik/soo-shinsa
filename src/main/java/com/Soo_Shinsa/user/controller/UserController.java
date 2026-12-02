@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -39,7 +40,7 @@ public class UserController {
     }
 
     @PostMapping("/login")
-    public ResponseEntity<CommonResponse<JwtAuthResponseDto>> login(@RequestBody LoginRequestDto dto) {
+    public ResponseEntity<CommonResponse<JwtAuthResponseDto>> login(@Valid @RequestBody LoginRequestDto dto) {
         JwtAuthResponseDto login = userService.login(dto);
 
         // access token 세션 저장은 UserServiceImpl.login 이 유휴 TTL(jwt.idle-millis)로 처리한다 (여기서 다시 저장하면 1시간으로 덮어씀)
@@ -84,9 +85,12 @@ public class UserController {
     }
 
     @PostMapping("/leave")
-    public ResponseEntity<Void> leave(@RequestBody LeaveRequestDto dto,
-                                      @AuthenticationPrincipal UserDetailsImp authenticatedPrincipal) {
-        userService.leave(dto.getPassword(), authenticatedPrincipal.getUser());
+    public ResponseEntity<Void> leave(@Valid @RequestBody LeaveRequestDto dto,
+                                      @AuthenticationPrincipal UserDetailsImp authenticatedPrincipal,
+                                      HttpServletRequest request) {
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        String accessToken = header != null && header.startsWith("Bearer ") ? header.substring(7).trim() : null;
+        userService.leave(dto.getPassword(), authenticatedPrincipal.getUser(), accessToken);
         return new ResponseEntity<>(HttpStatus.OK);
     }
 

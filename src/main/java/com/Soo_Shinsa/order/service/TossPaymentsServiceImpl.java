@@ -84,6 +84,13 @@ public class TossPaymentsServiceImpl implements TossPaymentsService {
         if (findPayment == null) {
             throw new com.Soo_Shinsa.exception.NotFoundException(com.Soo_Shinsa.exception.ErrorCode.NOT_FOUND_ORDER);
         }
+        if (findPayment.getStatus() == TossPayStatus.DONE) {
+            return; // 이미 승인된 결제 (successUrl 새로고침·재전송) → Toss 재호출·상태 재변경 없음
+        }
+        // 금액은 클라이언트(successUrl 쿼리)가 보낸 값이므로 서버에 저장된 주문 금액과 대조한 뒤에만 승인 요청 (프론트는 Math.round 로 전송)
+        if (findPayment.getAmount().setScale(0, java.math.RoundingMode.HALF_UP).compareTo(java.math.BigDecimal.valueOf(amount)) != 0) {
+            throw new com.Soo_Shinsa.exception.InvalidInputException(com.Soo_Shinsa.exception.ErrorCode.PAYMENT_AMOUNT_MISMATCH);
+        }
         findPayment.update(TossPayStatus.DONE, paymentKey);
         paymentRepository.save(findPayment);
 
@@ -100,15 +107,19 @@ public class TossPaymentsServiceImpl implements TossPaymentsService {
 
     @Transactional
     @Override
-    public void cancelPayment(String paymentKey, String cancelReason) throws JsonProcessingException {
+    public void cancelPayment(String paymentKey, String cancelReason, User user) throws JsonProcessingException {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Authorization", "Basic " + Base64.getEncoder().encodeToString((secretKey + ":").getBytes()));
         headers.setContentType(MediaType.APPLICATION_JSON);
 
         Payment findPayment = paymentRepository.findByPaymentKey(paymentKey);
+        if (findPayment == null) {
+            throw new com.Soo_Shinsa.exception.NotFoundException(com.Soo_Shinsa.exception.ErrorCode.NOT_FOUND_PAYMENT);
+        }
 
         String orderId = findPayment.getOrderId();
         Orders findOrder = ordersRepository.findByOrderId(orderId);
+        com.Soo_Shinsa.utils.EntityValidator.validateAndOrders(findOrder, user.getUserId()); // 본인 주문만 취소
         findOrder.updateStatus(OrdersStatus.RETURN);
         pointService.onStatusChanged(findOrder, OrdersStatus.RETURN);
         ordersRepository.save(findOrder);

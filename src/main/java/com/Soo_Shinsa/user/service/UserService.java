@@ -18,7 +18,7 @@ public interface UserService {
 
     UserDetailResponseDto updateUser(User user, UserUpdateRequestDto userUpdateRequestDto);
 
-    void leave(String password, User user);
+    void leave(String password, User user, String accessToken);
 
     JwtAuthResponseDto refreshAccessToken(RefreshTokenRequestDto requestDto);
 }

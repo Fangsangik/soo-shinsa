@@ -70,10 +70,11 @@ public class TossPaymentsController {
 
     @PostMapping("/cancel")
     public String cancelPayment (
+            @AuthenticationPrincipal UserDetails userDetails,
             @RequestBody PaymentCancelDto dto,
             @RequestParam String cancelReason
     ) throws JsonProcessingException {
-        tossPaymentsService.cancelPayment(dto.getPaymentKey(), cancelReason);
+        tossPaymentsService.cancelPayment(dto.getPaymentKey(), cancelReason, UserUtils.getUser(userDetails));
         return "cancel";
     }
 

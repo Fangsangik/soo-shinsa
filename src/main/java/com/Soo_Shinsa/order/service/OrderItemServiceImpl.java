@@ -92,6 +92,7 @@ public class OrderItemServiceImpl implements OrderItemService {
         }
     }
 
+    @Transactional(readOnly = true) // OSIV off: 주문→사용자, 상품 lazy 로딩
     @Override
     public OrderItemResponseDto findById(Long orderItemsId, User user) {
         User findUser = userRepository.findByIdOrElseThrow(user.getUserId());
@@ -118,7 +119,9 @@ public class OrderItemServiceImpl implements OrderItemService {
 
 
         EntityValidator.validateAndOrderItem(findOrderItem, findUser.getUserId());
+        requireBeforePayment(findOrderItem.getOrder());
         findOrderItem.updateOrderItem(quantity);
+        findOrderItem.getOrder().calculateTotalPrice(); // 결제 금액도 함께 갱신
         OrderItem save = orderItemRepository.save(findOrderItem);
         return OrderItemResponseDto.toDto(save);
     }
@@ -134,10 +137,18 @@ public class OrderItemServiceImpl implements OrderItemService {
 
         Orders order = ordersRepository.findByIdOrElseThrow(findOrderItem.getOrder().getId());
 
-        order.removeOrderItem(findOrderItem); // 연관 관계에서 제거
-        ordersRepository.delete(order);// Order 저장 (OrderItem 자동 삭제)
+        requireBeforePayment(order);
 
-        return OrderItemResponseDto.toDto(findOrderItem);
+        OrderItemResponseDto deleted = OrderItemResponseDto.toDto(findOrderItem);
+        order.removeOrderItem(findOrderItem); // 항목만 제거하고 총액 재계산 (이전에는 주문 전체를 삭제했다)
+        orderItemRepository.delete(findOrderItem);
+        return deleted;
+    }
 
+    /** 결제 후에는 항목 수량·구성을 바꿀 수 없다 (결제 금액과 어긋남) */
+    private static void requireBeforePayment(Orders order) {
+        if (order.getStatus() != BEFOREPAYMENT) {
+            throw new com.Soo_Shinsa.exception.InvalidInputException(ONLY_BEFORE_PAYMENT);
+        }
     }
 }

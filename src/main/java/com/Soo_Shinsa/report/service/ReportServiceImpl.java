@@ -61,7 +61,7 @@ public class ReportServiceImpl implements ReportService {
         Report report = Report.builder()
                 .targetId(requestDto.getTargetId())
                 .targetType(requestDto.getTargetType())
-                .status(requestDto.getStatus())
+                .status(ReportStatus.OPEN) // 처리 상태는 관리자만 바꾼다 (요청 값 무시)
                 .content(requestDto.getContent())
                 .user(user)
                 .build();

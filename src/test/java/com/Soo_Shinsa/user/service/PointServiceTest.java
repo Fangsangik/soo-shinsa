@@ -11,6 +11,7 @@ import com.Soo_Shinsa.user.model.User;
 import com.Soo_Shinsa.user.model.UserGrade;
 import com.Soo_Shinsa.user.repository.GradeRepository;
 import com.Soo_Shinsa.user.repository.UserGradeRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +33,7 @@ import static org.mockito.Mockito.*;
 class PointServiceTest {
     @Mock GradeRepository gradeRepository;
     @Mock UserGradeRepository userGradeRepository;
+    @Mock EntityManager em;
     @InjectMocks PointService service;
 
     User me;
@@ -46,6 +48,7 @@ class PointServiceTest {
         me.addPoint(new BigDecimal("5000"));
         lenient().when(gradeRepository.findAll()).thenReturn(List.of(rookie, bronze, gold));
         lenient().when(userGradeRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        lenient().when(em.find(User.class, 1L)).thenReturn(me); // 락 조회는 같은 인스턴스를 돌려준다 (실제 락은 PointLockConcurrencyTest)
     }
 
     private Orders paidOrder(String total) {

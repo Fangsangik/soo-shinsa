@@ -25,8 +25,12 @@ public class ExceptionResponseDto {
     }
 
     public ExceptionResponseDto(HttpStatus httpStatus, String message) {
+        this(httpStatus, "VALIDATION", message);
+    }
+
+    public ExceptionResponseDto(HttpStatus httpStatus, String code, String message) {
         this.httpStatus = httpStatus;
-        this.code = "VALIDATION";
+        this.code = code;
         this.message = message;
     }
 

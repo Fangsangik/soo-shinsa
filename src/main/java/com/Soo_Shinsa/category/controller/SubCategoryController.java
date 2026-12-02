@@ -8,6 +8,7 @@ import com.Soo_Shinsa.category.service.SubCategoryService;
 import com.Soo_Shinsa.user.model.User;
 import com.Soo_Shinsa.utils.CommonResponse;
 import com.Soo_Shinsa.utils.UserUtils;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,7 +23,7 @@ public class SubCategoryController {
     private final SubCategoryService subCategoryService;
 
     @PostMapping
-    public ResponseEntity<CommonResponse<SubCategoryResponseDto>> createSubCategory(@RequestBody SubCategoryRequestDto requestDto,
+    public ResponseEntity<CommonResponse<SubCategoryResponseDto>> createSubCategory(@Valid @RequestBody SubCategoryRequestDto requestDto,
                                                                                    @AuthenticationPrincipal UserDetails userDetails) {
         User user = UserUtils.getUser(userDetails);
         SubCategoryResponseDto responseDto = subCategoryService.createSubCategory(user, requestDto);

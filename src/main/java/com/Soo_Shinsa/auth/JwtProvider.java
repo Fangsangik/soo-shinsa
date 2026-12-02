@@ -72,7 +72,7 @@ public class JwtProvider {
 
     public boolean validAccessToken(String token) {
         if (jwtBlackListService.isBlackListed(token)) {
-            log.warn("Token is blacklisted: {}", token);
+            log.warn("Token is blacklisted");
             return false;
         }
         return validToken(token);

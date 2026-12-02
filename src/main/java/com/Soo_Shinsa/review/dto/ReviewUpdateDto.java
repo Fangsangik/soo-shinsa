@@ -10,6 +10,8 @@ import lombok.NoArgsConstructor;
 public class ReviewUpdateDto {
 
     private Long id;
+    @jakarta.validation.constraints.Min(value = 1, message = "1점 이상이어야 합니다")
+    @jakarta.validation.constraints.Max(value = 5, message = "5점 이하여야 합니다")
     private Integer rate;
     private String content;
 

@@ -15,6 +15,7 @@ public class OrderItemRequestDto {
     private Long productId;
 
     @NotNull(message = "수량은 필수값 입니다.")
+    @jakarta.validation.constraints.Positive(message = "수량은 1개 이상이어야 합니다.")
     private Integer quantity;
 
     public OrderItemRequestDto(Long orderId, Long productId, Integer quantity) {

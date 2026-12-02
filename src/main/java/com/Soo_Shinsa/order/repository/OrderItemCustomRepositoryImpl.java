@@ -36,7 +36,7 @@ public class OrderItemCustomRepositoryImpl implements OrderItemCustomRepository{
         }
 
         if (dateRequestDto.getEndDate() != null) {
-            builder.and(orders.createdAt.loe(Timestamp.valueOf(dateRequestDto.getEndDate().atStartOfDay())));
+            builder.and(orders.createdAt.lt(Timestamp.valueOf(dateRequestDto.getEndDate().plusDays(1).atStartOfDay()))); // 종료일 당일 포함
         }
 
         // 실제 데이터를 가져옴

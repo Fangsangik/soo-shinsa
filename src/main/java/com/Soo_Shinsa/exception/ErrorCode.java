@@ -28,7 +28,9 @@ public enum ErrorCode {
     NOT_FOUND_REPORT("리폿을 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     NOT_FOUND_BRAND("브랜드를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     NOT_FOUND_CATEGORY("카테고리를 찾을 수 없습니다.",HttpStatus.NOT_FOUND),
+    NOT_FOUND_PAYMENT("결제 정보를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     //잘못된 요청
+    INTERNAL_ERROR("일시적인 오류가 발생했습니다. 잠시 후 다시 시도해주세요.", HttpStatus.INTERNAL_SERVER_ERROR),
     WRONG_REQUEST("지원하지 않는 요청입니다.", HttpStatus.SERVICE_UNAVAILABLE),
 
     // DuplicatedException
@@ -50,6 +52,8 @@ public enum ErrorCode {
     FAIl_IMAGE_DELETE("로컬 파일 삭제에 실패했습니다.", HttpStatus.BAD_REQUEST),
     MAX_10MB_SIZE("파일 크기가 10MB를 초과할 수 없습니다.", HttpStatus.BAD_REQUEST),
     NO_EXTENSION("확장자가 없는 파일은 업로드할 수 없습니다.", HttpStatus.BAD_REQUEST),
+    ADMIN_SIGNUP_FORBIDDEN("관리자 계정은 직접 가입할 수 없습니다.", HttpStatus.FORBIDDEN),
+    COUPON_MAX_COUNT_REQUIRED("쿠폰 최대 발급 수를 입력해주세요.", HttpStatus.BAD_REQUEST),
     NO_AUTHORITY("권한이 없습니다. 관리자 또는 입점사 계정만 사용할 수 있는 기능입니다.", HttpStatus.FORBIDDEN),
     NO_CONNECT("본인의 주문·장바구니·게시물만 수정하거나 삭제할 수 있습니다.", HttpStatus.FORBIDDEN),
     SELECT_COLOR_OR_SIZE("색상과 사이즈 중 하나는 필수입니다.",HttpStatus.BAD_REQUEST),
@@ -70,6 +74,9 @@ public enum ErrorCode {
     ONLY_BEFORE_PAYMENT("결제 전 상태만 이용할 수 있습니다.", HttpStatus.BAD_REQUEST),
     NOT_FOUND_SUB_CATEGORY("해당 카테고리를 찾을 수 없습니다.", HttpStatus.NOT_FOUND),
     NOT_ENOUGH_POINT("보유 포인트가 부족합니다.", HttpStatus.BAD_REQUEST),
+    PAYMENT_AMOUNT_MISMATCH("결제 금액이 주문 금액과 일치하지 않습니다.", HttpStatus.BAD_REQUEST),
+    PAID_ORDER_REFUND_REQUIRED("결제가 완료된 주문은 주문자의 결제 취소(환불)로만 취소할 수 있습니다.", HttpStatus.BAD_REQUEST),
+    PAYMENT_CANCEL_FAILED("결제 취소 요청을 만들지 못했습니다.", HttpStatus.INTERNAL_SERVER_ERROR),
     POINT_OVER_ORDER_TOTAL("포인트는 주문 금액까지만 사용할 수 있습니다.", HttpStatus.BAD_REQUEST),
     ALREADY_WISHED("이미 찜한 상품입니다.", HttpStatus.BAD_REQUEST),
     NOT_FOUND_WISH("찜한 상품이 아닙니다.", HttpStatus.NOT_FOUND),

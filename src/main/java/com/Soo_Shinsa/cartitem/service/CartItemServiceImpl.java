@@ -112,7 +112,7 @@ public class CartItemServiceImpl implements CartItemService {
         return CartItemResponseDto.toDto(cartItem, productOptions);
     }
 
-    @CouponLock(key = "'lock:coupon:' + #couponRequestDto.couponId")
+    @CouponLock(key = "'lock:coupon:' + #requestDto.couponId")
     @Transactional
     public ApplyCouponCartResponseDto applyCoupon(Long cartId, ApplyCouponCartRequestDto requestDto, User user) {
         CartItem cartItem = cartItemRepository.findByIdOrElseThrow(cartId);

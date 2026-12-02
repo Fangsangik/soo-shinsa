@@ -11,6 +11,8 @@ import com.Soo_Shinsa.coupon.model.CouponBrandRelation;
 import com.Soo_Shinsa.coupon.model.CouponUser;
 import com.Soo_Shinsa.coupon.repository.CouponRepository;
 import com.Soo_Shinsa.coupon.repository.CouponUserRepository;
+import com.Soo_Shinsa.exception.ErrorCode;
+import com.Soo_Shinsa.exception.InvalidInputException;
 import com.Soo_Shinsa.user.model.User;
 import com.Soo_Shinsa.utils.EntityValidator;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,9 @@ public class CouponServiceImpl implements CouponService {
     @Override
     public CouponResponseDto createCoupon(CouponRequestDto couponRequestDto, User user) {
         EntityValidator.validateAdminOrVendorAccess(user);
+        if (couponRequestDto.getCouponId() == null && couponRequestDto.getMaxCount() == null) {
+            throw new InvalidInputException(ErrorCode.COUPON_MAX_COUNT_REQUIRED); // 무제한 쿠폰은 모델이 지원하지 않음 (NPE 500 방지)
+        }
         // 쿠폰 조회
         Coupon coupon = couponRepository.findByIdForUpdate(couponRequestDto.getCouponId())
                 .orElseGet(() -> {
@@ -45,18 +50,18 @@ public class CouponServiceImpl implements CouponService {
 
         boolean alreadyIssued = couponUserRepository.existsByCouponAndUser(coupon, user);
         if (alreadyIssued) {
-            throw new IllegalStateException("사용자는 이미 이 쿠폰을 발급받았습니다.");
+            throw new InvalidInputException(ErrorCode.DUPLICATED_COUPON); // 500 대신 400
         }
 
         // 발급 수량 검증 및 증가 (원자적 처리)
         if (coupon.getIssuedCount() >= coupon.getMaxCount()) {
-            throw new IllegalStateException("쿠폰 발급 한도를 초과했습니다.");
+            throw new InvalidInputException(ErrorCode.COUPON_OUT_OF_STOCK);
         }
         coupon.increaseIssuedCount(); // 발급 수 증가
         couponRepository.save(coupon);
 
         // 쿠폰 브랜드 연관 처리
-        for (CouponBrandRelationDto relationDto : couponRequestDto.getBrands()) {
+        for (CouponBrandRelationDto relationDto : couponRequestDto.getBrands() == null ? java.util.List.<CouponBrandRelationDto>of() : couponRequestDto.getBrands()) {
             Brand brand = brandRepository.findByIdOrElseThrow(relationDto.getBrandId());
             if (brand.getIsCouponLimited() != null && brand.getCouponCount() > 0) {
                 brand.decreaseCouponCount();
